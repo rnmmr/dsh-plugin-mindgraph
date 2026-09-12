@@ -1,0 +1,41 @@
+node_modules/
+dist/
+build/
+coverage/
+
+# 环境变量
+.env
+.env.local
+.env.*.local
+
+# 日志
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 编辑器与 IDE
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# 依赖缓存
+.npm/
+.pnpm-store/
+.yarn/cache/
+.yarn/install-state.gz
+
+# 临时文件
+*.tmp
+*.temp
+node_modules

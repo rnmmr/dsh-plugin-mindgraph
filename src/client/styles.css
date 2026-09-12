@@ -1,0 +1,218 @@
+/* ============================================================
+   MindGraph — DSH-style dark UI
+   ============================================================ */
+
+.mg-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: var(--dsh-font, 'Segoe UI', system-ui, sans-serif);
+}
+
+/* ---------- Header ---------- */
+.mg-header {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #21262d;
+  background: #161b22;
+  flex-shrink: 0;
+}
+.mg-header-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  color: #f0f6fc;
+}
+.mg-header-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.mg-btn {
+  padding: 5px 12px;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.mg-btn:hover {
+  background: #30363d;
+}
+
+/* ---------- Canvas ---------- */
+.mg-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.mg-error {
+  padding: 8px 16px;
+  background: rgba(248, 81, 73, 0.15);
+  color: #ff7b72;
+  font-size: 13px;
+}
+
+/* ---------- Nodes ---------- */
+.mg-node {
+  position: relative;
+  min-width: 240px;
+  border: 1px solid #30363d;
+  border-radius: 10px;
+  background: #161b22;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  overflow: visible;
+  font-size: 13px;
+}
+.mg-node-selected {
+  border-color: #388bfd;
+  box-shadow: 0 0 0 2px rgba(56, 139, 253, 0.25);
+}
+.mg-node-ai {
+  border-color: #8957e5;
+  background: #1c1730;
+}
+.mg-node-resize {
+  position: absolute;
+  top: 6px;
+  right: -18px;
+  width: 12px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8b949e;
+  cursor: ew-resize;
+  user-select: none;
+  z-index: 5;
+}
+.mg-node-resize-icon {
+  font-size: 10px;
+}
+.mg-node-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #21262d;
+}
+.mg-node-label {
+  flex: 1;
+  font-weight: 600;
+  color: #f0f6fc;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mg-node-label-input {
+  flex: 1;
+  padding: 2px 6px;
+  border: 1px solid #388bfd;
+  border-radius: 4px;
+  background: #0d1117;
+  color: #e6edf3;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+.mg-node-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(137, 87, 229, 0.3);
+  color: #d2a8ff;
+  font-size: 11px;
+}
+.mg-node-edit {
+  border: none;
+  background: transparent;
+  color: #8b949e;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.mg-node-edit:hover {
+  color: #e6edf3;
+}
+.mg-node-body {
+  position: relative;
+  padding: 8px 12px 12px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.mg-node-markdown p {
+  margin: 0 0 6px;
+  line-height: 1.6;
+}
+.mg-node-markdown h1, .mg-node-markdown h2, .mg-node-markdown h3,
+.mg-node-markdown h4, .mg-node-markdown h5, .mg-node-markdown h6 {
+  margin: 8px 0 4px;
+  color: #f0f6fc;
+}
+.mg-node-markdown ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+.mg-node-markdown code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(110, 118, 129, 0.25);
+  font-family: 'Cascadia Code', Consolas, monospace;
+  font-size: 12px;
+}
+.mg-node-markdown hr {
+  border: none;
+  border-top: 1px solid #21262d;
+  margin: 8px 0;
+}
+.mg-node-textarea {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid #388bfd;
+  border-radius: 6px;
+  background: #0d1117;
+  color: #e6edf3;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+}
+
+/* ---------- Handles ---------- */
+.mg-handle {
+  width: 10px !important;
+  height: 10px !important;
+  border: 2px solid #0d1117 !important;
+  border-radius: 50%;
+  background: #388bfd !important;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.mg-handle:hover {
+  transform: scale(1.5);
+  background: #79b8ff !important;
+}
+.mg-handle-left {
+  left: -6px !important;
+}
+.mg-handle-right {
+  right: -6px !important;
+}
+.mg-handle-top {
+  top: -6px !important;
+}
+
+/* Zoom controls ride above the composer card instead of under it. */
+.mg-canvas .react-flow__controls.react-flow__panel.bottom.left {
+  bottom: calc(var(--dsh-composer-height, 152px) + 16px);
+}

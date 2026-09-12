@@ -1,0 +1,10 @@
+/**
+ * MindGraph runtime constants, split from `types.ts` so that file stays a
+ * pure type vocabulary (repo rule: no runtime values in `src/types.ts`).
+ */
+
+/** Max AI loop iterations before bailing out. */
+export const MAX_AI_ITERATIONS = 50
+
+/** Request-body ceiling for the graph batch-append route (DoS guard). */
+export const MAX_GRAPH_BODY_BYTES = 512 * 1024

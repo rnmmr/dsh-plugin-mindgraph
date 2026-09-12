@@ -1,0 +1,51 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/api.ts",
+    "src/board.ts",
+    "src/constants.ts",
+    "src/events.ts",
+    "src/graph.ts",
+    "src/index.ts",
+    "src/invariant.ts",
+    "src/tools.ts",
+    "src/types.ts"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../core/agent-default-model"
+    },
+    {
+      "path": "../../core/session"
+    },
+    {
+      "path": "../../util/brand"
+    },
+    {
+      "path": "../../session-query/session-query"
+    },
+    {
+      "path": "../../core/tools"
+    },
+    {
+      "path": "../../llm/llm"
+    },
+    {
+          "path": "../../host/webserver"
+    },
+        {
+          "path": "../../storage/storage"
+        },
+    {
+      "path": "../../runtime-diagnostics/invariants"
+    }
+  ]
+}
