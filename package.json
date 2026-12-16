@@ -15,6 +15,14 @@
     "canvas",
     "knowledge-graph"
   ],
+  "homepage": "https://github.com/rnmmr/dsh-plugin-mindgraph#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rnmmr/dsh-plugin-mindgraph.git"
+  },
+  "bugs": {
+    "url": "https://github.com/rnmmr/dsh-plugin-mindgraph/issues"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
