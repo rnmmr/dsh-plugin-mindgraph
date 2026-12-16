@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "MindGraph canvas",
+    "description": "Knowledge-graph whiteboard for a session: a ReactFlow canvas, node versions, and a canvas AI loop."
+  }
+}

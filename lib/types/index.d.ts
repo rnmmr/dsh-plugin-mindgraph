@@ -6,7 +6,8 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 export type { MindGraphService } from './graph.ts';
-export type { MindGraph, MindNode, MindEdge, MindNodeData, MindNodeType, AIReportStep, AskRequest, AskEvent, } from './types.ts';
+export type { MindGraphVersionsService, NodeRevision, NodeVersionHistory } from './versions.ts';
+export type { MindGraph, MindNode, MindEdge, MindNodeData, MindNodeType, AIReportStep, MindNodeFlowPart, } from './types.ts';
 export declare const name = "mindgraph";
 export declare const inject: string[];
 export declare function apply(ctx: Context): void;

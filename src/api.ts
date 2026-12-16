@@ -11,9 +11,10 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
-import { MAX_GRAPH_BODY_BYTES } from './constants.ts'
-import type { MindEdge, MindNode, MindNodeData, MindNodeType } from './types.ts'
+import { MAX_GRAPH_BODY_BYTES, MAX_ASK_BODY_BYTES } from './constants.ts'
+import type { MindEdge, MindNode, MindNodeData, MindNodeType, AIReportStep, MindNodeFlowPart } from './types.ts'
+import { askMindGraph, type AskReference } from './graph-ask.ts'
+import { materializeConversation } from './conversation.ts'
 
 /** Thrown when a request body exceeds its route's ceiling. */
 class BodyTooLargeError extends Error {}
@@ -63,6 +64,45 @@ interface GraphTargetEdge {
   target: string
   label?: string
   animated?: boolean
+  sourceHandle?: string
+}
+
+/**
+ * Validate an incoming ordered body flow. Malformed entries reject the whole
+ * node (the wire edge stays strict), while an absent flow stays absent.
+ * @param raw - the untrusted `data.flow` value.
+ * @returns the normalized parts, or undefined when the shape is invalid.
+ */
+function parseFlow(raw: unknown): MindNodeFlowPart[] | undefined {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) return undefined
+  const parts: MindNodeFlowPart[] = []
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) return undefined
+    const part = item as Record<string, unknown>
+    if (part.kind === 'reasoning') {
+      if (typeof part.text !== 'string') return undefined
+      parts.push({ kind: 'reasoning', text: part.text })
+    } else if (part.kind === 'tool') {
+      if (typeof part.name !== 'string' || typeof part.label !== 'string') return undefined
+      if (part.status !== 'running' && part.status !== 'done' && part.status !== 'error') return undefined
+      if (part.body !== undefined && typeof part.body !== 'string') return undefined
+      parts.push({
+        kind: 'tool',
+        name: part.name,
+        label: part.label,
+        status: part.status,
+        ...(typeof part.body === 'string' ? { body: part.body } : {}),
+      })
+    } else if (part.kind === 'text') {
+      if (typeof part.from !== 'number' || typeof part.to !== 'number') return undefined
+      if (!Number.isFinite(part.from) || !Number.isFinite(part.to)) return undefined
+      parts.push({ kind: 'text', from: part.from, to: part.to })
+    } else {
+      return undefined
+    }
+  }
+  return parts
 }
 
 /**
@@ -102,10 +142,53 @@ function parseGraphTarget(
         if (s.tool !== undefined && typeof s.tool !== 'string') return undefined
       }
     }
+    if (data.question !== undefined && typeof data.question !== 'string') return undefined
+    const flow = parseFlow(data.flow)
+    if (data.flow !== undefined && flow === undefined) return undefined
     const parsed: MindNodeData = {
       label: data.label,
       lines: [...data.lines],
       type: raw.type,
+      ...(data.width !== undefined && typeof data.width === 'number' && Number.isFinite(data.width)
+        ? { width: data.width }
+        : {}),
+      ...(data.bgColor !== undefined && typeof data.bgColor === 'string' && data.bgColor.length > 0
+        ? { bgColor: data.bgColor }
+        : {}),
+      ...(data.fontSize !== undefined && typeof data.fontSize === 'number' && Number.isFinite(data.fontSize)
+        ? { fontSize: data.fontSize }
+        : {}),
+      ...(data.showThinking === false ? { showThinking: false } : {}),
+      ...(data.readonly === true ? { readonly: true } : {}),
+      ...(data.mainline === true ? { mainline: true } : {}),
+      ...(data.question !== undefined && typeof data.question === 'string' && data.question.length > 0
+        ? { question: data.question }
+        : {}),
+      ...(flow !== undefined ? { flow } : {}),
+      ...(data.thinking !== undefined && Array.isArray(data.thinking)
+        ? {
+          thinking: (data.thinking as unknown[]).map((step) => {
+            if (typeof step !== 'object' || step === null) return { label: '', status: 'info' as const }
+            const s = step as Record<string, unknown>
+            return {
+              label: typeof s.label === 'string' ? s.label : '',
+              status: ((s.status === 'done' || s.status === 'error' || s.status === 'info' || s.status === 'running')
+                ? s.status
+                : 'info') as AIReportStep['status'],
+              ...(typeof s.tool === 'string' ? { tool: s.tool } : {}),
+            }
+          }),
+        }
+        : {}),
+      ...(data.source !== undefined && typeof data.source === 'object' && data.source !== null
+        ? {
+          source: {
+            sessionId: String((data.source as Record<string, unknown>).sessionId),
+            seq: Number((data.source as Record<string, unknown>).seq),
+            role: ((data.source as Record<string, unknown>).role) === 'assistant' ? 'assistant' as const : 'user' as const,
+          },
+        }
+        : {}),
     }
     if (data.ai !== undefined) {
       parsed.ai = {
@@ -131,18 +214,20 @@ function parseGraphTarget(
     if (typeof raw.target !== 'string' || raw.target.length === 0) return undefined
     if (raw.label !== undefined && typeof raw.label !== 'string') return undefined
     if (raw.animated !== undefined && typeof raw.animated !== 'boolean') return undefined
+    if (raw.sourceHandle !== undefined && typeof raw.sourceHandle !== 'string') return undefined
     edges.push({
       id: raw.id,
       source: raw.source,
       target: raw.target,
       ...(raw.label !== undefined ? { label: raw.label } : {}),
       ...(raw.animated !== undefined ? { animated: raw.animated } : {}),
+      ...(raw.sourceHandle !== undefined ? { sourceHandle: raw.sourceHandle } : {}),
     })
   }
   return { nodes, edges }
 }
 
-/** True when a folded node equals a wire target node (data includes `ai`). */
+/** True when a folded node equals a wire target node (data includes `ai` + readonly markers). */
 function sameNode(current: MindNode, target: GraphTargetNode): boolean {
   return current.type === target.type
     && current.position.x === target.position.x
@@ -152,6 +237,16 @@ function sameNode(current: MindNode, target: GraphTargetNode): boolean {
     && current.data.lines.length === target.data.lines.length
     && current.data.lines.every((line, index) => line === target.data.lines[index])
     && JSON.stringify(current.data.ai ?? null) === JSON.stringify(target.data.ai ?? null)
+    && (current.data.readonly ?? undefined) === target.data.readonly
+    && (current.data.mainline ?? undefined) === target.data.mainline
+    && (current.data.width ?? undefined) === target.data.width
+    && (current.data.bgColor ?? undefined) === target.data.bgColor
+    && (current.data.fontSize ?? undefined) === target.data.fontSize
+    && (current.data.showThinking ?? undefined) === target.data.showThinking
+    && (current.data.question ?? undefined) === target.data.question
+    && JSON.stringify(current.data.flow ?? null) === JSON.stringify(target.data.flow ?? null)
+    && JSON.stringify(current.data.thinking ?? null) === JSON.stringify(target.data.thinking ?? null)
+    && JSON.stringify(current.data.source ?? null) === JSON.stringify(target.data.source ?? null)
 }
 
 /** True when a folded edge equals a wire target edge. */
@@ -160,6 +255,7 @@ function sameEdge(current: MindEdge, target: GraphTargetEdge): boolean {
     && current.target === target.target
     && (current.label ?? undefined) === (target.label ?? undefined)
     && (current.animated ?? undefined) === (target.animated ?? undefined)
+    && (current.sourceHandle ?? undefined) === (target.sourceHandle ?? undefined)
 }
 
 /**
@@ -179,19 +275,9 @@ export function applyMindGraphApi(ctx: Context): void {
     res.end(JSON.stringify({ error: 'request body too large' }))
     return undefined
   }
-  const answer409 = (res: ServerResponse): undefined => {
-    res.writeHead(409, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: 'live session required for canvas writes' }))
-    return undefined
-  }
   const answer400 = (res: ServerResponse, error: string): undefined => {
     res.writeHead(400, { 'Content-Type': 'application/json' })
     res.end(JSON.stringify({ error }))
-    return undefined
-  }
-  const answer404 = (res: ServerResponse, sessionId: SessionId): undefined => {
-    res.writeHead(404, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ error: `session "${sessionId}" not found` }))
     return undefined
   }
   const answer500 = (res: ServerResponse, message: string): undefined => {
@@ -209,26 +295,12 @@ export function applyMindGraphApi(ctx: Context): void {
     }
     if (req.method === 'GET') {
       const projection = service.session(sessionId)
-      const graph = await projection.graph().catch((error: unknown) => {
-        if (error instanceof SessionQueryError && error.code === 'SESSION_QUERY_SESSION_NOT_FOUND') {
-          answer404(res, sessionId)
-          return undefined
-        }
-        throw error
-      })
-      if (graph === undefined) return
+      const graph = await projection.graph()
       res.writeHead(200, { 'Content-Type': 'application/json' })
       res.end(JSON.stringify(graph))
       return
     }
     if (req.method === 'POST') {
-      // Writes append events, so only a live session can accept them. The
-      // session existence check is deliberate: a stale canvas bound to a
-      // reloaded identity gets told, not silently folded into a ghost.
-      if (ctx.sessions.get(sessionId) === undefined) {
-        answer409(res)
-        return
-      }
       let raw: string
       try {
         raw = await readBody(req, MAX_GRAPH_BODY_BYTES)
@@ -260,30 +332,49 @@ export function applyMindGraphApi(ctx: Context): void {
       const targetEdges = new Map(target.edges.map(edge => [edge.id, edge]))
       const currentNodes = new Map(current.nodes.map(node => [node.id, node]))
       const currentEdges = new Map(current.edges.map(edge => [edge.id, edge]))
+      const targetNodeIds = new Set(targetNodes.keys())
       for (const node of currentNodes.values()) {
-        if (!targetNodes.has(node.id)) projection.removeNode(node.id)
+        if (!targetNodes.has(node.id)) await projection.removeNode(node.id)
       }
       // Re-fold after node deletes: cascade removals drop touching edges, so
       // the leftover-edge pass must not emit redundant deletes for them.
       const afterNodes = await projection.graph()
+      // Self-heal zombie edges: the client sends a full graph target, so any
+      // stored edge that is not in the target — or has a dangling endpoint
+      // (e.g. a projected shell node that never reached the server) — is
+      // stale and can be dropped deterministically. Exception: host-derived
+      // `edge-ai-*` edges (ask citations) with still-live endpoints are kept
+      // even while a streaming client save omits them — the client adopts
+      // the same edge id at spawn, so the two converge instead of the host
+      // edge being diffed away mid-run.
       for (const edge of afterNodes.edges) {
-        if (!targetEdges.has(edge.id)) projection.removeNode(edge.id)
+        const endpointsLive = targetNodeIds.has(edge.source) && targetNodeIds.has(edge.target)
+        if (!targetEdges.has(edge.id)
+          && !(edge.id.startsWith('edge-ai-') && endpointsLive)
+          && !(edge.id.startsWith('conv-edge-') && endpointsLive)) {
+          await projection.removeNode(edge.id)
+        }
       }
       for (const node of target.nodes) {
         const current = currentNodes.get(node.id)
         if (current === undefined || !sameNode(current, node)) {
-          projection.addNode({ id: node.id, type: node.type, position: node.position, data: node.data })
+          await projection.addNode({ id: node.id, type: node.type, position: node.position, data: node.data })
         }
       }
       for (const edge of target.edges) {
+        // A wire edge whose endpoints do not exist in the same document is
+        // a zombie (deleted node, provisional shell, stale ref): drop it
+        // instead of persisting a dangling edge.
+        if (!targetNodeIds.has(edge.source) || !targetNodeIds.has(edge.target)) continue
         const current = currentEdges.get(edge.id)
         if (current === undefined || !sameEdge(current, edge)) {
-          projection.addEdge({
+          await projection.addEdge({
             id: edge.id,
             source: edge.source,
             target: edge.target,
             ...(edge.label !== undefined ? { label: edge.label } : {}),
             ...(edge.animated !== undefined ? { animated: edge.animated } : {}),
+            ...(edge.sourceHandle !== undefined ? { sourceHandle: edge.sourceHandle } : {}),
           })
         }
       }
@@ -295,58 +386,311 @@ export function applyMindGraphApi(ctx: Context): void {
     answer405(res)
   }
 
-  /**
-   * Board-kind routes: which sessions are whiteboards (GET list / GET one /
-   * PUT mark / DELETE unmark). The board kind is stored in the KV registry,
-   * NOT in the session log, so marking a session never appends an event.
-   */
-  const boardRoute = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const boards = ctx.mindgraphBoards
+  /** Materialize route: append new transcript messages to the canvas as
+      read-only chain nodes. Incremental: nodes already on the board (keyed
+      by `conv-{sessionId}-{seq}`) are left untouched — no reconciliation,
+      no deletion — so repeated visits only ever add what is new. The user
+      edits by cloning a node, never by mutating the materialized chain. */
+  const materializeRoute = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const sessionId = sessionIdOf(new URL(req.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '')
-    if (req.method === 'GET' && sessionId.length === 0) {
-      // List every board session id (the sidebar and conversation center
-      // consume this to decide per-session rendering).
-      const ids = await boards.listBoardIds()
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ boardIds: ids }))
-      return
-    }
     if (sessionId.length === 0) {
       answer400(res, 'sessionId query parameter is required')
       return
     }
-    if (req.method === 'GET') {
-      const isBoard = await boards.isBoard(sessionId)
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ board: isBoard }))
+    if (req.method !== 'POST') {
+      answer405(res)
       return
     }
-    // Mark as a board requires the session to actually exist (reuse the
-    // canonical live-session check the graph route uses).
-    if (req.method === 'PUT') {
-      if (ctx.sessions.get(sessionId) === undefined) {
-        answer409(res)
+    const chain = await materializeConversation(ctx, sessionId)
+    if (chain === null) {
+      // No readable transcript: not an error, just nothing to add.
+      const projection = service.session(sessionId)
+      const graph = await projection.graph()
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ ...graph, added: 0 }))
+      return
+    }
+    const projection = service.session(sessionId)
+    let current = await projection.graph()
+    const chainIds = new Set(chain.nodes.map(node => node.id))
+    let added = 0
+    // Snapshot presentation settings from transcript nodes being removed —
+    // chiefly a pre-merge assistant card the user may have resized/colored.
+    // A freshly created merged node (question+answer) inherits them so the
+    // migration never resets the user's look.
+    const removedAssistantPresentation: Partial<Pick<MindNodeData, 'width' | 'bgColor' | 'fontSize' | 'showThinking'>> | undefined = (() => {
+      for (const node of current.nodes) {
+        if (node.id.startsWith('conv-') && !chainIds.has(node.id)
+          && (node.data.source as { role?: string } | undefined)?.role === 'assistant') {
+          const d = node.data
+          return {
+            ...(d.width !== undefined ? { width: d.width } : {}),
+            ...(d.bgColor !== undefined ? { bgColor: d.bgColor } : {}),
+            ...(d.fontSize !== undefined ? { fontSize: d.fontSize } : {}),
+            ...(d.showThinking === false ? { showThinking: false } : {}),
+          }
+        }
+      }
+      return undefined
+    })()
+    // Reconcile: the materialized chain is authoritative for `conv-*` nodes.
+    // Any transcript node no longer in the chain — chiefly a pre-merge
+    // assistant node absorbed into its question — is dropped (removing it
+    // cascades its touching edges). User clones (`clone-*`) and AI nodes are
+    // never touched.
+    for (const node of current.nodes) {
+      if (node.id.startsWith('conv-') && !chainIds.has(node.id)) {
+        await projection.removeNode(node.id)
+      }
+    }
+    current = await projection.graph()
+    const currentNodes = new Map(current.nodes.map(node => [node.id, node]))
+    const currentEdges = new Map(current.edges.map(edge => [edge.id, edge]))
+    // Upsert each chain node. Brand-new nodes land at the chain position;
+    // existing ones (same id — a merged pair takes the question's seq) keep
+    // the user's presentation (width/colors/font/showThinking) and position,
+    // while the read-only content/label/thinking refresh to the chain value
+    // (the question header now prefixes the answer). Skip nodes whose
+    // content and timeline are already current so a routine materialize
+    // never rewrites an untouched card.
+    for (const node of chain.nodes) {
+      const existing = currentNodes.get(node.id)
+      if (existing === undefined) {
+        // A merged pair inherits the removed assistant card's presentation.
+        const inherit = node.data.source?.role === 'assistant' && node.data.lines.length > 0
+          ? removedAssistantPresentation
+          : undefined
+        const data = inherit === undefined ? node.data : { ...node.data, ...inherit }
+        await projection.addNode({ id: node.id, type: node.type, position: node.position, data })
+        added += 1
+        continue
+      }
+      const data = existing.data
+      const changed = data.lines.length !== node.data.lines.length
+        || data.lines.some((line, index) => line !== node.data.lines[index])
+        || (data.type ?? 'text') !== node.data.type
+        || (data.question ?? undefined) !== (node.data.question ?? undefined)
+        || JSON.stringify(data.flow ?? null) !== JSON.stringify(node.data.flow ?? null)
+        || JSON.stringify(data.thinking ?? null) !== JSON.stringify(node.data.thinking ?? null)
+      if (!changed) continue
+      await projection.updateNode(node.id, {
+        ...node.data,
+        // Preservation: keep the user's presentation tweaks (pure display,
+        // never content — the chain owns content).
+        ...(data.width !== undefined ? { width: data.width } : {}),
+        ...(data.bgColor !== undefined ? { bgColor: data.bgColor } : {}),
+        ...(data.fontSize !== undefined ? { fontSize: data.fontSize } : {}),
+        ...(data.showThinking === false ? { showThinking: false } : {}),
+        // A surviving node (the question card, same seq) that never had a
+        // presentation field inherits it from the absorbed assistant card —
+        // the migration must not reset the user's look.
+        ...(data.width === undefined && removedAssistantPresentation?.width !== undefined
+          ? { width: removedAssistantPresentation.width } : {}),
+        ...(data.bgColor === undefined && removedAssistantPresentation?.bgColor !== undefined
+          ? { bgColor: removedAssistantPresentation.bgColor } : {}),
+        ...(data.fontSize === undefined && removedAssistantPresentation?.fontSize !== undefined
+          ? { fontSize: removedAssistantPresentation.fontSize } : {}),
+        ...(data.showThinking !== false && removedAssistantPresentation?.showThinking === false
+          ? { showThinking: false } : {}),
+      })
+    }
+    // Chain edges: add what is missing (a merged-away node cascades its
+    // edges, so old chain edges land here too and get rebuilt).
+    for (const edge of chain.edges) {
+      // Connect only when both endpoints exist on the board: a partial
+      // materialization must not grow a dangling edge.
+      if (!chainIds.has(edge.source) || !chainIds.has(edge.target)) continue
+      if (currentEdges.has(edge.id)) continue
+      await projection.addEdge({
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        ...(edge.sourceHandle !== undefined ? { sourceHandle: edge.sourceHandle } : {}),
+      })
+    }
+    const graph = await projection.graph()
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ...graph, added }))
+  }
+
+  /**
+   * Ask route: POST one question (+ optional canvas references) to the
+   * MindGraph canvas AI, streaming progress events as SSE and materializing
+   * the answer as an `ai-response` node when finished.
+   */
+  const askRoute = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const sessionId = sessionIdOf(new URL(req.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '')
+    if (sessionId.length === 0) {
+      answer400(res, 'sessionId query parameter is required')
+      return
+    }
+    if (req.method !== 'POST') {
+      answer405(res)
+      return
+    }
+    let raw: string
+    try {
+      raw = await readBody(req, MAX_ASK_BODY_BYTES)
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) {
+        answer413(res)
         return
       }
-      await boards.markBoard(sessionId)
-      res.writeHead(204)
-      res.end()
+      throw error
+    }
+    let request: { question?: unknown; references?: unknown; prompt?: unknown }
+    try {
+      request = JSON.parse(raw) as { question?: unknown; references?: unknown; prompt?: unknown }
+    } catch {
+      answer400(res, 'invalid JSON body')
       return
     }
-    if (req.method === 'DELETE') {
-      await boards.unmarkBoard(sessionId)
-      res.writeHead(204)
-      res.end()
+    if (typeof request.question !== 'string' || request.question.trim().length === 0) {
+      answer400(res, 'question must be a non-empty string')
       return
     }
-    answer405(res)
+    if (request.prompt !== undefined && typeof request.prompt !== 'string') {
+      answer400(res, 'prompt must be a string')
+      return
+    }
+    const references: AskReference[] = []
+    if (request.references !== undefined) {
+      if (!Array.isArray(request.references)) {
+        answer400(res, 'references must be an array')
+        return
+      }
+      for (const item of request.references) {
+        if (typeof item !== 'object' || item === null) continue
+        const ref = item as Record<string, unknown>
+        if (typeof ref.nodeId !== 'string' || ref.nodeId.length === 0) continue
+        const parsed: AskReference = { nodeId: ref.nodeId }
+        if (typeof ref.startLine === 'number') parsed.startLine = ref.startLine
+        if (typeof ref.endLine === 'number') parsed.endLine = ref.endLine
+        if (typeof ref.text === 'string') parsed.text = ref.text
+        references.push(parsed)
+      }
+    }
+
+    // SSE transport: headers first, then flush each event as a JSON line.
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    })
+    res.flushHeaders()
+    const controller = new AbortController()
+    const onClose = (): void => { controller.abort() }
+    req.on('close', onClose)
+    const send = (event: { kind: string; [key: string]: unknown }): void => {
+      if (res.writableEnded || res.destroyed) return
+      res.write(`data: ${JSON.stringify(event)}\n\n`)
+    }
+    try {
+      for await (const event of askMindGraph(ctx, sessionId, request.question, references, request.prompt ?? '', controller.signal)) {
+        send(event)
+        if (event.kind === 'done') break
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        send({ kind: 'error', message: error instanceof Error ? error.message : String(error) })
+      }
+    } finally {
+      req.removeListener('close', onClose)
+      if (!res.writableEnded) res.end()
+    }
   }
 
   const disposers: Array<() => void> = []
+  const revisionRoute = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const sessionId = sessionIdOf(new URL(req.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '')
+    if (sessionId.length === 0) {
+      answer400(res, 'sessionId query parameter is required')
+      return
+    }
+    const projection = ctx.mindgraphVersions?.session(sessionId)
+
+    if (req.method === 'GET') {
+      const nodeId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('nodeId')
+      if (nodeId === null || nodeId.length === 0) {
+        answer400(res, 'nodeId query parameter is required')
+        return
+      }
+      const history = await projection?.history(nodeId)
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify(history ?? { current: 0, versions: [] }))
+      return
+    }
+
+    if (req.method !== 'POST') {
+      answer405(res)
+      return
+    }
+    let raw: string
+    try {
+      raw = await readBody(req, MAX_GRAPH_BODY_BYTES)
+    } catch (error) {
+      if (error instanceof BodyTooLargeError) {
+        answer413(res)
+        return
+      }
+      throw error
+    }
+    let request: { nodeId?: unknown; lines?: unknown }
+    try {
+      request = JSON.parse(raw) as { nodeId?: unknown; lines?: unknown }
+    } catch {
+      answer400(res, 'invalid JSON body')
+      return
+    }
+    if (typeof request.nodeId !== 'string' || request.nodeId.length === 0) {
+      answer400(res, 'nodeId must be a non-empty string')
+      return
+    }
+    if (projection === undefined) {
+      answer500(res, 'mindgraph-versions service is not provided')
+      return
+    }
+    // Lazy snapshot on reference: the client sends the node's current lines
+    // with the tag creation; unchanged content reuses the last revision.
+    let revision: number
+    if (request.lines !== undefined) {
+      if (!Array.isArray(request.lines) || !request.lines.every(line => typeof line === 'string')) {
+        answer400(res, 'lines must be an array of strings')
+        return
+      }
+      revision = await projection.saveRevision(request.nodeId, request.lines)
+    } else {
+      revision = await projection.ensureRevision(request.nodeId, [])
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ nodeId: request.nodeId, revision }))
+  }
+
+  const revisionLinesRoute = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const sessionId = sessionIdOf(new URL(req.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? '')
+    if (sessionId.length === 0) {
+      answer400(res, 'sessionId query parameter is required')
+      return
+    }
+    const nodeId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('nodeId')
+    const revision = Number(new URL(req.url ?? '/', 'http://localhost').searchParams.get('revision'))
+    if (nodeId === null || nodeId.length === 0 || !Number.isInteger(revision) || revision < 1) {
+      answer400(res, 'nodeId and revision query parameters are required')
+      return
+    }
+    const lines = await ctx.mindgraphVersions?.session(sessionId).linesOf(nodeId, revision)
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify(lines ?? null))
+  }
+
   ctx.inject(['webServer'], (webCtx) => {
     disposers.push(
       webCtx.webServer.register({ kind: 'exact', path: '/mindgraph/graph', handler: (req, res) => { void graphRoute(req, res).catch((error: unknown) => { answer500(res, error instanceof Error ? error.message : String(error)) }) } }),
-      webCtx.webServer.register({ kind: 'exact', path: '/mindgraph/board', handler: (req, res) => { void boardRoute(req, res).catch((error: unknown) => { answer500(res, error instanceof Error ? error.message : String(error)) }) } }),
+      webCtx.webServer.register({ kind: 'exact', path: '/mindgraph/materialize', handler: (req, res) => { void materializeRoute(req, res).catch((error: unknown) => { answer500(res, error instanceof Error ? error.message : String(error)) }) } }),
+      webCtx.webServer.register({ kind: 'exact', path: '/mindgraph/ask', handler: (req, res) => { void askRoute(req, res).catch((error: unknown) => { answer500(res, error instanceof Error ? error.message : String(error)) }) } }),
+      webCtx.webServer.register({ kind: 'exact', path: '/mindgraph/revision', handler: (req, res) => { void revisionRoute(req, res).catch((error: unknown) => { answer500(res, error instanceof Error ? error.message : String(error)) }) } }),
+      webCtx.webServer.register({ kind: 'exact', path: '/mindgraph/revision/lines', handler: (req, res) => { void revisionLinesRoute(req, res).catch((error: unknown) => { answer500(res, error instanceof Error ? error.message : String(error)) }) } }),
     )
   })
   ctx.effect(() => () => {

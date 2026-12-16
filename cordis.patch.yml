@@ -1,0 +1,13 @@
+# MindGraph plugin bundle patch.
+#
+# Installed as a profile bundle (`dsh.profile.bundles`), this file inserts the
+# plugin's own loader entry. `name` is the package specifier the Loader imports;
+# `id` is the row identity used for later patch overlays.
+#
+# The host half provides `ctx.mindgraph` (per-session canvas documents in the
+# storage service) and mounts the `/mindgraph/*` routes. The browser half ships
+# as the package's `./client` export, which the client-modules scan picks up from
+# the `dsh.client` declaration in package.json — no extra row is needed for it.
+- insert:
+    - id: mindgraph
+      name: dsh-plugin-mindgraph

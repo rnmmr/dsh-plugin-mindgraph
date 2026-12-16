@@ -19,8 +19,7 @@ MindGraph 白板上,子话题问答需要一个"挂在画布节点/文本选区�
 
 ### 3.1 header.meta 扩展(层级主干,只加字段)
 
-DSH 会话 header 已有 `parentSession` / `seedLength`(fork 血缘,telemetry 已读取)。
-本插件**复用它做层级主干**,另加两个可选字段(持久化层 format.ts 已证明能 round-trip 任意 meta):
+DSH 会话 header 已有 `parentSession` / `seedLength`(fork 血缘,telemetry 已读取)。本插件**复用它做层级主干**,另加两个可选字段(持久化层 format.ts 已证明能 round-trip 任意 meta):
 
 ```ts
 // header.meta 扩展(全部可选,旧会话不受影响)
@@ -76,8 +75,7 @@ interface SessionTreeMeta {
 
 ## 4. 会话层级树(原版结构的改造)
 
-原版:`工作区 > 会话(平铺)`
-改造后:`工作区 > 会话 > 子会话(可再嵌套)`
+原版:`工作区 > 会话(平铺)`;改造后:`工作区 > 会话 > 子会话(可再嵌套)`
 
 | 层 | 数据来源 | 展示 |
 |---|---|---|

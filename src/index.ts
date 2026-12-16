@@ -5,17 +5,17 @@
  * lives in `./client`.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-tools'
-import type {} from '@deepseek-ai/dsh-llm'
-import { applyMindgraphBoardRegistry } from './board.ts'
+// Type-only: resolves `ctx.systemPrompt` to the SystemPrompt service so the
+// materialization rule can be injected into every agent's prompt assembly.
+import type {} from '@deepseek-ai/dsh-system-prompt'
 import { applyMindGraphApi } from './api.ts'
 import { applyMindGraphService } from './graph.ts'
-import { applyMindGraphTools } from './tools.ts'
+import { applyMindGraphVersionsService } from './versions.ts'
 
 export type { MindGraphService } from './graph.ts'
-export type { MindGraphBoardRegistry } from './board.ts'
+export type { MindGraphVersionsService, NodeRevision, NodeVersionHistory } from './versions.ts'
 export type {
   MindGraph,
   MindNode,
@@ -23,29 +23,26 @@ export type {
   MindNodeData,
   MindNodeType,
   AIReportStep,
+  MindNodeFlowPart,
 } from './types.ts'
 
 export const name = 'mindgraph'
-// `sessions` and `sessionQuery` are the canvas storage plane: the live log
-// appends (`sessions`) and the cold replay fallback (`sessionQuery`) read
-// only; both must exist for the plugin to work at all.
-//
-// The board-kind registry touches `storage` lazily (its open is deferred to
-// first board API call), so a profile without the storage service still
-// mounts: apply must not hard-gate on `storage` being provided.
-export const inject = ['sessions', 'sessionQuery', 'tools', 'llm']
+// `storage` holds the per-session canvas documents; it is resolved lazily so
+// a profile without the storage service still mounts (per-call fail loud).
+// `tools` is the tool registry needed by the AI loop's graph toolset;
+// `agents` drives the canvas ask loop through a first-class dsh agent —
+// and reads the turn boundary for the blank-session engaged marker;
+// `sessions` resolves the live Session rows the marker appends onto.
+export const inject = ['tools', 'sessionQuery', 'agents', 'sessions']
 
 export function apply(ctx: Context): void {
-  // 0. Board-kind registry: which sessions are whiteboards (KV only)
-  applyMindgraphBoardRegistry(ctx)
-
-  // 1. Graph model + per-session event-log projection
+  // 1. Graph model + per-session storage documents
   applyMindGraphService(ctx)
 
-  // 2. The four graph-reading tools
-  applyMindGraphTools(ctx)
+  // 1b. Node revisions (lazy snapshots for reference tags + manual save)
+  applyMindGraphVersionsService(ctx)
 
-  // 3. Host routes: graph read/write + board CRUD
+  // 2. Host routes: graph read/write + conversation materialization
   applyMindGraphApi(ctx)
 
   ctx.logger.info('mindgraph: host plugin ready')

@@ -12,8 +12,7 @@
 }
 .react-flow__pane {
   z-index: 1;
-  cursor: -webkit-grab;
-  cursor: grab;
+  cursor: default;
 }
 .react-flow__pane.selection {
     cursor: pointer;
@@ -43,9 +42,25 @@
 }
 .react-flow__edge-path,
 .react-flow__connection-path {
-  stroke: #b1b1b7;
-  stroke-width: 1;
+  stroke: #94a3b8;
+  stroke-width: 1.5;
   fill: none;
+}
+.react-flow__edge.selected .react-flow__edge-path,
+.react-flow__edge:focus .react-flow__edge-path {
+  stroke: #6366f1;
+  stroke-width: 2;
+}
+@media (hover: hover) {
+  .react-flow__edge:hover .react-flow__edge-path {
+        stroke: #6366f1;
+        stroke-width: 2;
+      }
+}
+.react-flow__connection-path {
+  stroke: #6366f1;
+  stroke-dasharray: 6 4;
+  stroke-width: 2;
 }
 .react-flow__edge {
   pointer-events: visibleStroke;
@@ -109,8 +124,7 @@
   pointer-events: all;
   transform-origin: 0 0;
   box-sizing: border-box;
-  cursor: -webkit-grab;
-  cursor: grab;
+  cursor: default;
 }
 .react-flow__node.dragging {
     cursor: -webkit-grabbing;
@@ -137,6 +151,7 @@
   background: #1a192b;
   border: 1px solid white;
   border-radius: 100%;
+  corner-shape: round;
 }
 .react-flow__handle.connectionindicator {
     pointer-events: all;
@@ -242,9 +257,11 @@
   border-color: #1a192b;
   background-color: white;
 }
-.react-flow__node-default.selectable:hover, .react-flow__node-input.selectable:hover, .react-flow__node-output.selectable:hover, .react-flow__node-group.selectable:hover {
-      box-shadow: 0 1px 4px 1px rgba(0, 0, 0, 0.08);
-    }
+@media (hover: hover) {
+  .react-flow__node-default.selectable:hover, .react-flow__node-input.selectable:hover, .react-flow__node-output.selectable:hover, .react-flow__node-group.selectable:hover {
+          box-shadow: 0 1px 4px 1px rgba(0, 0, 0, 0.08);
+        }
+}
 .react-flow__node-default.selectable.selected,
     .react-flow__node-default.selectable:focus,
     .react-flow__node-default.selectable:focus-visible,
@@ -257,7 +274,7 @@
     .react-flow__node-group.selectable.selected,
     .react-flow__node-group.selectable:focus,
     .react-flow__node-group.selectable:focus-visible {
-      box-shadow: 0 0 0 0.5px #1a192b;
+      box-shadow: 0 0 0 0.5px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
     }
 .react-flow__node-group {
   background-color: rgba(240, 240, 240, 0.25);
@@ -292,9 +309,11 @@
             user-select: none;
     padding: 5px;
   }
-.react-flow__controls-button:hover {
-      background: #f4f4f4;
-    }
+@media (hover: hover) {
+  .react-flow__controls-button:hover {
+          background: #f4f4f4;
+        }
+}
 .react-flow__controls-button svg {
       width: 100%;
       max-width: 12px;

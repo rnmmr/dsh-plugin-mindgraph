@@ -1,6 +1,82 @@
-# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
-# side as of the last confirmed-consistent state. Both languages carry equal authority;
-# after editing either side, bring the other along and re-record with:
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/dsh-mindgraph/README.md
-README.md: 13ac1eae34829c5e83baf419a2b75fa05fb1642d
-README.zh.md: 714217c798bbefee0ce58ed6f90608aaea9417ba
+/:
+  en: 1f08e767b8c7a87c
+  zh: 3017022ad73c203a
+/dsh-plugin-mindgraph:
+  en: 1461c78eb4372416
+  zh: 15a0dc2cf46517e8
+/dsh-plugin-mindgraph/summary:
+  en: 6bca5b35073be995
+  zh: cd90dad72f72b5fd
+/dsh-plugin-mindgraph/table-of-contents:
+  en: 81e352d63c263a9a
+  zh: 921ff5c249214556
+/dsh-plugin-mindgraph/use-this-package:
+  en: 386765aa99c77ed5
+  zh: 9c39ebfe367be387
+/dsh-plugin-mindgraph/use-this-package/notes:
+  en: ebe4801e32f057ce
+  zh: 7cffb2a06fe49075
+/dsh-plugin-mindgraph/use-this-package/interaction-shortcuts:
+  en: db7962b1571a3e8e
+  zh: 5891e801b5525acc
+/dsh-plugin-mindgraph/understand-the-implementation:
+  en: 42b15ac6321706aa
+  zh: 30aeed6410bd0acb
+/dsh-plugin-mindgraph/understand-the-implementation/document-model:
+  en: db233cb24f0fb77c
+  zh: eb3b11d721540558
+/dsh-plugin-mindgraph/understand-the-implementation/host-half:
+  en: 3e8ef99b738a5d03
+  zh: 9cc797ff81f358c4
+/dsh-plugin-mindgraph/understand-the-implementation/browser-half:
+  en: 9bce2450876ef5cd
+  zh: 2a15943bcdfbdd6c
+/dsh-plugin-mindgraph/understand-the-implementation/conversation-mainline-materialize-merge:
+  en: fb5c6e4f2c2f20a1
+  zh: 13f283a898d5047d
+/dsh-plugin-mindgraph/understand-the-implementation/node-versions-src-versions-ts:
+  en: e6f2e3cfc4b48cc1
+  zh: 781bfd5af7d5519e
+/dsh-plugin-mindgraph/understand-the-implementation/ask-loop-native-dsh-agent:
+  en: 0d6420027506f667
+  zh: dcd29c1c66834c39
+/dsh-plugin-mindgraph/understand-the-implementation/auto-arrange:
+  en: 99e0d1dfbef7e6ec
+  zh: 95387a400c00a5c2
+/dsh-plugin-mindgraph/understand-the-implementation/locale:
+  en: 47051112715bbb3b
+  zh: 111877ac410d18d9
+/dsh-plugin-mindgraph/further-exploration:
+  en: 7256f518ed4b3b11
+  zh: f0092db7be5f843f
+/dsh-plugin-mindgraph/model-experience:
+  en: 215e7ba838619b7b
+  zh: a311da3843709f90
+/dsh-plugin-mindgraph/model-experience/graph-canvas-tools:
+  en: f688dfdc4a8c4a88
+  zh: 7704ec666fb7fc6d
+/dsh-plugin-mindgraph/model-experience/graph-canvas-tools/what-the-model-sees:
+  en: 9f4f88216a0d9ac9
+  zh: a493b5fd75d8d21c
+/dsh-plugin-mindgraph/model-experience/graph-canvas-tools/what-the-model-sees/reference-tag-syntax:
+  en: 7432275c93e2f303
+  zh: a73a0ae4af493f5a
+/dsh-plugin-mindgraph/model-experience/graph-canvas-tools/token-effect:
+  en: 112f84352b07bfb5
+  zh: 35bcbe0b676596d9
+/dsh-plugin-mindgraph/model-experience/graph-canvas-tools/kv-cache-effect:
+  en: 1d9386e833a66258
+  zh: 0ba4830259cc799d
+/dsh-plugin-mindgraph/known-limitations-and-deferred-work:
+  en: 0b5a80f5bfbc416f
+  zh: 251c1e62c8f6ff4c
+/dsh-plugin-mindgraph/known-limitations-and-deferred-work/dev-note:
+  en: 8edb9590771eff90
+  zh: 6d4c7dafbd926791
+/dsh-plugin-mindgraph/license:
+  en: b73ffd31f2acc2ea
+  zh: 7277342138162dfa

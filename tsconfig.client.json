@@ -10,46 +10,46 @@
     "src/client/locale.ts",
     "src/client/locale-context.ts",
     "src/client/MindGraphRoot.tsx",
-    "src/client/MindGraphPanel.tsx",
     "src/client/MindGraphHeader.tsx",
     "src/client/MindGraphTextNode.tsx",
+    "src/client/NodeFlow.tsx",
+    "src/client/node-output.ts",
+    "src/client/node-actions.ts",
+    "src/client/official-ask.ts",
+    "src/client/Toolbar.tsx",
+    "src/client/Modals.tsx",
+    "src/client/Edge.tsx",
+    "src/client/node-context.tsx",
+    "src/client/node-tag.ts",
     "src/client/graph-api.ts",
-    "src/client/board-store.ts",
+    "src/client/ask-prompt.ts",
+    "src/client/ask-source.ts",
+    "src/client/ask-store.ts",
+    "src/client/board-command.ts",
+    "src/client/AskComposerOverlay.tsx",
+    "src/client/canvas-active.ts",
+    "src/client/RefInsertMenu.tsx",
+    "src/client/refs.ts",
+    "src/client/layout.ts",
+    "src/client/selection.ts",
+    "src/client/tool-presentation.ts",
+    "src/client/tool-body.ts",
     "src/constants.ts",
     "src/css-modules.d.ts",
-    "src/invariant.ts",
     "src/types.ts"
   ],
   "references": [
-    {
-      "path": "../../../vendor/cordis"
-    },
-    {
-      "path": "../locale"
-    },
-    {
-      "path": "../store"
-    },
-    {
-      "path": "../ui-conversation"
-    },
-    {
-      "path": "../ui-layout"
-    },
-    {
-      "path": "../ui-primitives"
-    },
-    {
-      "path": "../ui-renderer"
-    },
-    {
-      "path": "../ui-session"
-    },
-    {
-      "path": "../ui-slots"
-    },
-    {
-      "path": "../../runtime-diagnostics/invariants"
-    }
+    { "path": "../../../vendor/cordis" },
+    { "path": "../locale/tsconfig.client.json" },
+    { "path": "../store" },
+    { "path": "../ui-conversation/tsconfig.client.json" },
+    { "path": "../ui-layout" },
+    { "path": "../ui-primitives" },
+    { "path": "../ui-renderer" },
+    { "path": "../ui-session" },
+    { "path": "../ui-slots" },
+    { "path": "../ui-input-trigger" },
+    { "path": "../ui-commands" },
+    { "path": "../ui-workspace" }
   ]
 }

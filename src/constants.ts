@@ -8,3 +8,6 @@ export const MAX_AI_ITERATIONS = 50
 
 /** Request-body ceiling for the graph batch-append route (DoS guard). */
 export const MAX_GRAPH_BODY_BYTES = 512 * 1024
+
+/** Request-body ceiling for the ask route (question + references + draft). */
+export const MAX_ASK_BODY_BYTES = 256 * 1024
