@@ -5,7 +5,7 @@ kind: "package-bundle"
 
 # dsh-plugin-mindgraph
 
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![dsh](https://img.shields.io/badge/dsh-0.2.x-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
+[![npm](https://img.shields.io/npm/v/dsh-plugin-mindgraph)](https://www.npmjs.com/package/dsh-plugin-mindgraph) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![dsh](https://img.shields.io/badge/dsh-0.2.x-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
 
 [English](README.en.md) | 中文
 
