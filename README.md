@@ -1,18 +1,17 @@
 ---
-description: "MindGraph knowledge-graph whiteboard for the dsh web client: a ReactFlow canvas and graph tools, with host routes for graph load/save and streamed AI ask."
+description: "MindGraph whiteboard for the DSH web client: cards, edges, and a canvas AI that puts answers back on the board."
 kind: "package-bundle"
 ---
 
 # dsh-plugin-mindgraph
 
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![dsh](https://img.shields.io/badge/dsh-0.2.x-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![dsh](https://img.shields.io/badge/dsh-0.2.x-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-plugin-mindgraph` brings the MindGraph whiteboard into a dsh Web session. Registering the package adds a **画布 / Canvas** tab to the conversation view list; the tab replaces the chat body with a ReactFlow canvas where the user lays out nodes and edges. Node content is stored as lines (one per paragraph). The host half owns the graph document (persistence, tools, describe/search) and mounts the `/mindgraph/*` routes (graph load/save, SSE ask) on the web server; the browser half renders and edits the same authoritative document through those routes.
+A whiteboard tab for DSH sessions. Drop cards, connect them, and ask the canvas a question — the answer appears as a new card on the same board. Each session has its own canvas, and the conversation is materialized as a read-only spine you can branch from by cloning a card.
 
 ## Table of Contents
 
@@ -29,47 +28,44 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-This package is a DSH plugin bundle (`cordis.patch.yml`), installed into a profile rather than shipped in the default Web profile. Install it with the DSH CLI:
+It's a plugin bundle (`cordis.patch.yml`), not part of the stock Web profile. Install it with the DSH CLI:
 
 ```sh
 dsh plugin --profile web add dsh-plugin-mindgraph
 ```
 
-Or link a local checkout / tarball (`pnpm pack` produces `dsh-plugin-mindgraph-<version>.tgz` and rewrites workspace peers to version ranges):
+Or install from a local checkout / tarball (`pnpm pack` produces `dsh-plugin-mindgraph-<version>.tgz` and rewrites workspace peers to version ranges):
 
 ```sh
 dsh plugin --profile web add ./path/to/dsh-plugin-mindgraph
 dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 ```
 
-Restart DSH afterwards — the host half loads with the server process and the canvas arrives as a conversation view tab. Then:
+Restart DSH after installing — the host half loads with the server, and the canvas shows up as a conversation view tab. Then:
 
-1. Open any session and switch the view tab to **Canvas**.
-2. **＋ New node** adds a text node; type paragraphs inside it.
-3. Type in the bottom host composer and press `Enter` — while the canvas is active, `AskComposerOverlay` routes the draft to the **canvas ask** (a native dsh agent) and streams the answer into an `ai-response` node. Ask uses the agent default model; without one configured the ask endpoint answers `503`.
+1. Open any session and switch the view tab to **画布 / Canvas**.
+2. **＋ New node** drops a text card; double-click to type.
+3. Type in the normal composer and press `Enter` — while the canvas is active, `AskComposerOverlay` routes the draft to the canvas ask (a native DSH agent) and streams the answer into an `ai-response` card. It uses the session's default model; if none is configured the ask endpoint answers `503`.
 
 ### Notes
 
-- The host keeps the authoritative graph document in a per-session storage KvUnit; the graph tools read it during a canvas ask.
-- Graph load, save, materialize, and ask go through the host's `/mindgraph/*` routes (`graph` / `materialize` / `ask` / `revision`); canvas edits persist through the same save route.
-- **The graph tools are internal**: they are NOT registered in the global tool registry. Canvas asks run on a native dsh agent and the tools are installed only into that transient agent's scoped context via `installMindGraphTools` (see `src/graph-ask.ts`). They will not leak to other conversation agents until explicitly installed (`installMindGraphTools` / `installMindGraphMaterialize` in `src/tools.ts`).
+- The host keeps the board document in a per-session storage unit; the canvas tools read it during an ask.
+- Load, save, materialize, ask and revision calls all go through the host's `/mindgraph/*` routes.
+- The graph tools are internal: they are not in the global tool registry. Canvas asks run on a transient DSH agent and the tools are installed only into that agent's scoped context via `installMindGraphTools` (`src/graph-ask.ts`), so other conversation agents cannot see them.
 
 ### Interaction & shortcuts
 
-The canvas is built around three actions — **edit nodes, arrange nodes, pan the view** — and the modifier keys split them apart so they never interfere:
+Three actions share the canvas — **edit cards, arrange cards, pan the view** — and modifier keys keep them from stepping on each other:
 
-- **Double-click node text** enters edit mode (the text becomes a textarea). While editing:
-  - `Ctrl` / `Cmd` + `Enter` commits and exits
-  - `Escape` cancels (no save)
-  - Clicking outside commits; the box height is screen-constrained (`vh * 0.92`, scaled with the canvas zoom) and the view centers on it on entry
-- **`Delete` / `Backspace`** deletes the selected nodes and their edges (inert inside inputs)
-- **`Ctrl` + drag** moves a node without touching text selection (selection takeover is skipped)
-- **`Space` + drag** pans the canvas: nodes become non-draggable while held, wheel pans
-- **`Alt` + wheel** temporary scroll mode: wheel pans (OS menu-bar focus is also suppressed)
-- **`Shift` + wheel** horizontal scroll: pairs with temporary scroll mode
-- The toolbar's **Zoom / Scroll toggle** is the persistent scroll-mode switch; the modifiers are only temporary while held and do not flip that switch
-- The toolbar's **Arrange button** re-lays the whole board in one step: the conversation mainline (`mainline` nodes) becomes a vertical spine in `source.seq` order, branch cards hang off it on the side they were dragged to, and disconnected nodes stack in a column to the right. Same input always yields the same layout, and the operation is one undo step (`Ctrl+Z` restores the old arrangement).
-- Modifiers inside inputs / textareas / contentEditable always pass through — the host shortcuts are never stolen
+- **Double-click a card** to edit. `Ctrl` / `Cmd` + `Enter` saves and exits, `Escape` cancels, clicking outside saves. The editor height is capped to the viewport (`vh * 0.92`, scaled with zoom) and the view centers on it.
+- **`Delete` / `Backspace`** removes the selected cards and their edges (ignored while typing).
+- **`Ctrl` + drag** moves a card without starting a text selection.
+- **`Space` + drag** pans the canvas; cards stop being draggable while held.
+- **`Alt` + wheel** temporarily pans (also blocks the OS menu-bar focus).
+- **`Shift` + wheel** scrolls horizontally (works with temporary scroll mode).
+- The toolbar's **Zoom / Scroll** button is the persistent scroll-mode switch; holding a modifier is temporary and does not flip it.
+- The toolbar's **Arrange** button re-lays the board in one step: conversation mainline cards (`mainline`) form a vertical spine ordered by `source.seq`, branches hang off their anchor on the side they were dragged to, and disconnected cards stack in a right-hand column. Same input gives the same layout, and it is one undo step (`Ctrl+Z` restores the old positions).
+- Modifiers inside inputs, textareas and contentEditable always pass through; host shortcuts keep working.
 
 -----
 
@@ -81,35 +77,35 @@ The canvas is built around three actions — **edit nodes, arrange nodes, pan th
 
 ### Document model
 
-The graph is one serializable document: `MindGraph { nodes, edges }`. Each `MindNode` carries `type` (`text` | `ai-response`), a position, `data.lines` (paragraph lines), and presentation/content flags (`readonly`, `mainline`, `source`, `question`, `flow`, `width`, `bgColor`, `fontSize`, `thinking`). `question` and `flow` describe a conversation card: the prompt header and the answer's ordered text/reasoning/tool parts. Text parts point at 1-based line ranges in `lines`, so paragraph handles and line references keep their anchors; stripping both yields a plain output block. The host keeps the authoritative copy in a **per-session** storage KvUnit; the browser half reads and writes the same document through the `/mindgraph/graph` route, so each session has its own independent canvas — no global sharing.
+The board is one serializable document: `MindGraph { nodes, edges }`. Each `MindNode` has `type` (`text` | `ai-response`), a position, `data.lines` (paragraph lines) and presentation/content flags (`readonly`, `mainline`, `source`, `question`, `flow`, `width`, `bgColor`, `fontSize`, `thinking`). `question` and `flow` describe a conversation card: the prompt header plus the ordered text/reasoning/tool parts. Text parts point at 1-based line ranges in `lines`, so paragraph handles and line references keep their anchors; dropping both leaves a plain output block. The host owns the authoritative copy in a per-session storage unit; the browser reads and writes the same document through `/mindgraph/graph`. No global sharing between sessions.
 
 ### Host half
 
-`src/index.ts` is the node-half plugin: it reveals the `mindgraph` service (`graph()`, `save()`, `load()`, `reset()`, `node()`, `addNode()`, `updateNode()`, `removeNode()`, `addEdge()`, `describe()`, `search()`) and the `mindgraphVersions` revision service, and installs the `/mindgraph/*` host routes (`src/api.ts`): graph load/save as JSON round-trips, `/mindgraph/materialize` incremental conversation mainline, `/mindgraph/ask` as a streamed SSE answer, `/mindgraph/revision` version snapshot read/write. The four graph tools plus `put_node` live in `src/tools.ts` and are deliberately not registered into the global tool registry — the canvas ask loop executes them directly (`runGraphTool`), so no other agent sees them.
+`src/index.ts` is the Node-side plugin. It provides `ctx.mindgraph` (`graph()`, `save()`, `load()`, `reset()`, `node()`, `addNode()`, `updateNode()`, `removeNode()`, `addEdge()`, `describe()`, `search()`) and `ctx.mindgraphVersions`, and installs the `/mindgraph/*` routes (`src/api.ts`): graph load/save, `/mindgraph/materialize` for the conversation spine, `/mindgraph/ask` (SSE), `/mindgraph/revision` for snapshots. The four graph tools plus `put_node` live in `src/tools.ts`; they are intentionally not registered globally, and the canvas ask loop runs them directly through `runGraphTool`.
 
 ### Browser half
 
-`src/client/index.ts` is the `dsh.client` browser plugin. It registers a `conversation.view` slot entry (`id: 'mindgraph'`, `order: 20`) and mounts `MindGraphRoot`, which composes the header, panel, and text-node components. The canvas is ReactFlow; `graph-api.ts` is the browser-side client for the host's `/mindgraph/*` routes (graph fetch/save, SSE ask, revision), so the UI edits the authoritative graph and streams AI asks through it.
+`src/client/index.ts` is the `dsh.client` entry. It registers a `conversation.view` slot entry (id `mindgraph`) and mounts `MindGraphRoot` (header, toolbar, panel, node components). The canvas is ReactFlow; `graph-api.ts` calls the host routes for load/save, SSE ask and revisions.
 
 ### Conversation mainline (materialize + merge)
 
-On canvas open, `conversation.ts` folds the session's conversation log into a read-only mainline chain (`materializeConversation`): **each agent turn** — one user question plus every assistant step message answering it — becomes one `conv-{sessionId}-{seq}` node, stacked vertically by the previous card's estimated height and connected end-to-end by `conv-edge-*` edges; nodes carry `readonly: true` (clone-only, never edit in place) and `mainline: true` (blue conversation accent). The fold is idempotent per `seq`, so repeated visits only append new turns. `groupIntoTurns` folds all step messages of the same session `turn` into that one card — a turn is one thought on the board, so its reasoning, tool calls, narration and final answer never split into a card per step. The question is carried as `question`, the answer's ordered blocks as `flow` (reasoning/tool rows interleave with the text), while `buildThinkingTrace` keeps the flat reasoning/tool timeline for nodes without a flow. The canvas renders each contiguous run of reasoning/tool rows as one step-process group (a single 24px disclosure over a capped, edge-faded scroll body, like the chat transcript) and the text ranges between groups. A tool row carries its family title (`读取`, `运行命令`, `搜索`, …) and the call's most telling argument as the summary (file path, command, query), so a collapsed group reads like the official tool cards; expanding it draws the call's **complete result** through the same ui-primitives material the chat uses (`ReadBlock` for file tools, `TerminalBlock` for shell tools). Reasoning rows are the chat's think block: the same 24px disclosure, the same compact Markdown body indented under the title, and a preview that advances paragraph-by-paragraph while the block streams. The old assistant node is absorbed and its presentation — width/color/font/thinking visibility — is inherited. A card's pen and the right-click menu read the same per-block action matrix, so both entry points offer the same rows. Blocks fall into three kinds: a **note** edits in place (and can clone); a **conversation card** — a canvas answer with question and process — cannot edit in place, because its process rows are anchored to line ranges and its thinking is not in the textarea, so it offers *Convert to note* in place plus clone and *Clone as note*; a **read-only transcript card** is host-owned and only clones (`Clone`, `Clone as note`), so removing process from the mainline is always clone-then-convert. The right-click menu adds reference and clipboard rows around that matrix. Referencing the newest assistant card as a whole turns the ask into the next **official** conversation turn: the composer drops the chip, submits the typed question through the host composer (so the 对话 tab shows it), and the canvas materializes that turn once it settles. A line range, a second reference, a user card, or an earlier block keeps the question canvas-scoped.
+When the canvas opens, `conversation.ts` folds the session log into a read-only chain (`materializeConversation`): each agent turn — one user question plus all assistant step messages answering it — becomes one `conv-{sessionId}-{seq}` card, stacked vertically and linked by `conv-edge-*` edges. Cards are `readonly: true` and `mainline: true`, and the fold is idempotent per `seq`, so revisiting a board only adds new turns. `groupIntoTurns` keeps a turn's reasoning, tool calls, narration and final answer in that one card: `question` holds the prompt, `flow` holds the ordered blocks, and `buildThinkingTrace` keeps the flat timeline for cards without `flow`. Each contiguous run of reasoning/tool rows renders as one step-process disclosure (same 24px row and capped, edge-faded scroll body as chat); tool rows show a family title (`读取`, `运行命令`, `搜索`, …) and the call's most useful argument, and expanding them renders the complete result with the same ui-primitives the chat uses (`ReadBlock` for files, `TerminalBlock` for shell). Reasoning rows use the chat's think block. Cloning a card inherits width, colors, font size and thinking visibility. A card's pen button and right-click menu share the same per-block action matrix: a note edits in place and clones; a canvas conversation card converts to a note in place and offers clone / clone-as-note; a host-owned transcript card only clones (clone / clone-as-note). The right-click menu adds reference and clipboard rows. Referencing the newest assistant card as a whole turns the ask into the next official conversation turn — the composer drops the chip, submits the typed question through the host composer (visible in the chat tab), and the canvas materializes the turn when it settles. A line range, a second reference, a user card or an earlier block stays canvas-scoped.
 
 ### Node versions (`src/versions.ts`)
 
-Versions are **lazy**: a snapshot is written only when a node is referenced (the reference tag carries the version) or the user saves one from the settings popover — editing alone never bumps a revision. Documents live in a dedicated KvUnit (`mindgraph_versions`, per session), keyed `sessionId:nodeId`, with a monotonic `revision`. Reference tags resolve against these snapshots (line relocation); the settings popover's "Save version" button writes one manually.
+Versions are lazy: a snapshot is written only when a node is referenced (the reference tag carries the version) or when the user clicks "Save version" — editing alone never bumps a revision. Documents live in a per-session storage unit (`mindgraph_versions`) keyed `sessionId:nodeId`, with a monotonic `revision`. Reference tags resolve against these snapshots for line relocation.
 
-### Ask loop (native dsh agent)
+### Ask loop (native DSH agent)
 
-`src/graph-ask.ts` no longer hand-rolls an LLM loop — it drives **first-class dsh agents**: `ctx.agents.create` creates a transient session, installs the four read-only graph tools on the scoped context, pipes `assistant-stream` frames through an async channel into SSE, reads the final text from the session snapshot after `whenIdle()`, and finalizes into the host-precreated `ai-response` node. The session id is bound by closure (`installMindGraphTools(agentCtx, readOnly, sessionId)`); tool bodies do not rely on plugin service injection.
+`src/graph-ask.ts` drives a first-class DSH agent via `ctx.agents.create`: it creates a transient session, installs the four read-only graph tools on the scoped context, pipes `assistant-stream` frames through an async channel into SSE, reads the final text after `whenIdle()`, and writes it into the host-precreated `ai-response` card. The session id is bound by closure (`installMindGraphTools(agentCtx, readOnly, sessionId)`), so tool bodies do not need plugin service injection.
 
 ### Auto-arrange
 
-The toolbar's **Arrange** button (`src/client/layout.ts`, pure and deterministic) lays the mainline into a vertical spine in `source.seq` order, stacks branches beside their anchor on the side they hang (depth capped), and collects disconnected nodes into a single right column. It is one undo step (`Ctrl+Z` restores the old layout) and fits the viewport afterwards.
+The toolbar's **Arrange** button (`src/client/layout.ts`, pure and deterministic) lays the mainline into a vertical spine ordered by `source.seq`, stacks branches beside their anchor on their side (depth capped), and collects disconnected cards into one right-hand column. It is one undo step (`Ctrl+Z` restores the previous layout) and fits the viewport afterwards.
 
 ### Locale
 
-All product copy lives in the `mindgraph` namespace of `dsh-client-locale` (`zh`/`en` dictionaries in `src/client/locale.ts`); components read it through the bound `t` thunk.
+All product copy lives in the `mindgraph` namespace of `dsh-client-locale` (`zh` / `en` dictionaries in `src/client/locale.ts`); components read it through the bound `t` function.
 
 </details>
 
@@ -118,11 +114,11 @@ All product copy lives in the `mindgraph` namespace of `dsh-client-locale` (`zh`
 <a id="further-exploration"></a>
 ## Further Exploration
 
-- [dsh-tools](../../core/tools/README.md) — the tool registry and `defineTool` contract the four graph tools use.
-- [dsh-storage](../../storage/storage/README.md) — the KvUnit backend the graph document persists in.
-- [dsh-client-ui-conversation](../ui-conversation/README.md) — the conversation surface owning the `conversation.view` slot this package registers into.
-- [Architecture](docs/ARCHITECTURE.md) — host/client split, Cordis services, routes, and persistent events.
-- [Development](docs/DEVELOPMENT.md) — build, test, packaging, and local installation.
+- [dsh-tools](../../core/tools/README.md) — the tool registry and `defineTool` contract the graph tools use.
+- [dsh-storage](../../storage/storage/README.md) — the storage backend the board persists in.
+- [dsh-client-ui-conversation](../ui-conversation/README.md) — the conversation surface owning the `conversation.view` slot.
+- [Architecture](docs/ARCHITECTURE.md) — host/client split, services, routes and saved state.
+- [Development](docs/DEVELOPMENT.md) — build, test, pack and install.
 
 -----
 
@@ -133,7 +129,7 @@ All product copy lives in the `mindgraph` namespace of `dsh-client-locale` (`zh`
 
 #### What the model sees
 
-The model sees the four graph tools — `list_node_labels`, `node_info`, `read_line`, `search_keyword` — only inside a canvas ask. Canvas asks run on a **native dsh agent** driven by `ctx.agents.create` (`src/graph-ask.ts`); the tools are installed into that transient agent's scoped context via `installMindGraphTools` and executed directly with `runGraphTool`, never registered in the global tool registry. `list_node_labels` returns the node roster plus connectivity; `node_info` returns one node's structure, headings, and connections; `read_line` reads line ranges; `search_keyword` finds lines by keyword or regex. Tool results are compact single-line JSON so the model gets the same document the user sees. The model can also cite a canvas node in an answer with the tag syntax below (`<shortId>` resolves by unique prefix over the node id's tail segment; `@v<n>` pins the node's version at citation time; `第<a-b>行` locates a line range).
+Only during a canvas ask, through that transient DSH agent: `list_node_labels` returns the node roster and wiring, `node_info` returns one node's structure, headings and edges, `read_line` reads line ranges, and `search_keyword` finds lines by keyword or regex. Results are compact single-line JSON, so the model sees the same document the user sees. Answers can cite nodes with the tag syntax below (`<shortId>` resolves by unique prefix over the node id's tail, `@v<n>` pins a version, `第<a-b>行` selects a line range).
 
 ##### Reference tag syntax
 
@@ -143,23 +139,20 @@ The model sees the four graph tools — `list_node_labels`, `node_info`, `read_l
 
 #### Token effect
 
-Per-call cost proportional to the returned excerpt: the roster for `list_node_labels`, one node's structure for `node_info`, and only the requested or matched lines for the two search tools.
+Cost per call scales with what you ask for: a roster, one node, or only the requested or matched lines.
 
 #### KV Cache effect
 
-Prefix-stable while the tool schemas and their order are unchanged; nothing in the graph state is folded into the prompt, so canvas edits do not invalidate cache reuse.
+Prefix-stable while the tool schemas and their order stay the same; board edits are not folded into the prompt.
 
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
 
-
-These limits are current package constraints.
-
-- **The mainline is not editable in place** — read-only `conv-*` conversation nodes can only be cloned (the `克隆`/Clone button or context menu); you cannot edit their content on the chain. The conversation log is the sole source of truth for the mainline — edits go to a clone branch.
-- **Versions are lazy, manual/reference-triggered snapshots** — editing a node does not auto-produce a version history; to keep a node's state recoverable, reference it (which writes a tag-carrying revision) or hit "Save version".
-- **Per-session, but not workspace-scoped documents** — each session owns its canvas; graphs do not leak across sessions, but there is no workspace-directory partitioning convention yet.
-- **Auto-arrange repositions nodes, not edge routing** — the mainline stays vertical and branches hug their side; user-customized edge paths are out of scope and edges re-render against the new anchors after an arrange.
+- **Mainline cards are read-only.** `conv-*` cards can only be cloned (the clone button or context menu), not edited in place — the session log remains the source of truth.
+- **Versions are lazy.** Editing a node does not create history; reference it (which writes a versioned tag) or click "Save version".
+- **One board per session.** Boards do not leak across sessions, but there is no workspace-scoped partition yet.
+- **Arrange moves cards, not edges.** Custom edge routing is not preserved; edges re-render from the new anchors.
 
 -----
 
@@ -169,12 +162,13 @@ These limits are current package constraints.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The package builds as a split package: `tsconfig.host.json` (node half) and `tsconfig.client.json` (browser half) under a solution `tsconfig.json`. The junction `packages/client/dsh-mindgraph` resolves to this directory; keep `tsdown.config.ts` on relative imports (never machine-specific absolute paths). `npm pack` runs `scripts/check-dist.mjs` (the `prepack` hook), which fails when `lib/` or `lib/client.js` is missing or was built under a different package name. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+The package builds as a split package: `tsconfig.host.json` (host half) and `tsconfig.client.json` (client half) under the solution `tsconfig.json`. The `packages/client/dsh-mindgraph` junction points at this directory; keep `tsdown.config.ts` on relative imports (never machine-specific absolute paths). `pnpm pack` runs `scripts/check-dist.mjs` via `prepack`, which fails if `lib/` is missing or `lib/client.js` was built under a different package name. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 </details>
+
 -----
 
 <a id="license"></a>
-## License
+### License
 
 MIT — see [LICENSE](LICENSE).

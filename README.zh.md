@@ -1,20 +1,17 @@
 ---
-description: "dsh Web 客户端的 MindGraph 知识图谱白板：一个 ReactFlow 画布与图谱工具，附带图谱加载/保存与流式 AI 提问的宿主路由。"
+description: "dsh Web 客户端的 MindGraph 白板：卡片、连线，还有一个会把答案贴回画布的画布 AI。"
 kind: "package-bundle"
 ---
 
 # dsh-plugin-mindgraph
 
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![dsh](https://img.shields.io/badge/dsh-0.2.x-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![dsh](https://img.shields.io/badge/dsh-0.2.x-4b8dff)](https://github.com/deepseek-ai/deepseek-harness)
 
 [English](README.md) | 中文
 
 ## 概述
 
-`dsh-plugin-mindgraph` 把 MindGraph 白板带进 dsh Web 会话。注册本包会在会话视图列表中加入 **画布 / Canvas** 标签页；该标签页用 ReactFlow 画布替换聊天正文，用户在上面排布节点与连线。节点内容以行为单位存储（每段一行）；AI 提问流程会把答案流式写入同一画布上的 `ai-response` 节点。
-
-宿主一半持有图谱文档（持久化、工具、describe/search），注册四个读图工具，并在 Web 服务器上挂载 `/mindgraph/*` 路由（图谱加载/保存、SSE 提问与中止）；浏览器一半通过这些路由渲染并编辑同一份权威文档。
+给 DSH 会话加一块白板。丢几张卡片、连起来，再问画布一个问题 —— 答案会作为新卡片出现在同一块画布上。每个会话各有一张画布；对话本身会被物化成一条只读主干，克隆卡片就能从上面分叉。
 
 ## 目录
 
@@ -31,47 +28,44 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用本包
 
-本包是一个 DSH 插件 bundle（`cordis.patch.yml`），安装到 profile 中使用，而不是随默认 Web profile 出厂。用 DSH CLI 安装：
+本包是插件 bundle（`cordis.patch.yml`），不随默认 Web profile 出厂。用 DSH CLI 安装：
 
 ```sh
 dsh plugin --profile web add dsh-plugin-mindgraph
 ```
 
-或链接本地 checkout / tarball（`pnpm pack` 产出 `dsh-plugin-mindgraph-<version>.tgz`，并把 workspace 依赖改写为版本范围）：
+也可以从本地 checkout / tarball 安装（`pnpm pack` 会产出 `dsh-plugin-mindgraph-<version>.tgz`，并把 workspace 依赖改写成版本范围）：
 
 ```sh
 dsh plugin --profile web add ./path/to/dsh-plugin-mindgraph
 dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 ```
 
-安装后请重启 DSH —— 宿主半边随服务器进程加载，画布会作为对话视图标签页出现。用法：
+装完重启 DSH —— 宿主半边随服务器加载，画布会作为对话视图标签页出现。然后：
 
-1. 打开任意会话，把视图标签切换到 **画布**。
-2. **＋ 新建节点** 添加一个文本节点；在节点内分段输入文字。
-3. 在底部宿主输入框（composer）直接打字按 `Enter` —— 画布激活时 `AskComposerOverlay` 会把草稿路由给**画布提问**（原生 dsh agent），答案流式写入 `ai-response` 节点。提问使用 agent 默认模型；未配置模型时提问端点返回 `503`。
+1. 打开任意会话，把视图标签切到 **画布 / Canvas**。
+2. **＋ 新建节点** 放一张文本卡片，双击就能写。
+3. 在底部正常的输入框里打字，按 `Enter` —— 画布激活时 `AskComposerOverlay` 会把草稿交给画布提问（一个原生 DSH agent），答案流式写进 `ai-response` 卡片。用的是当前会话默认模型；没配模型时提问接口会返回 `503`。
 
 ### 备注
 
-- 宿主在按会话分区的 storage KvUnit 中持有权威图谱文档；图谱工具在画布提问期间读取它。
-- 图谱加载、保存、物化与提问都走宿主的 `/mindgraph/*` 路由（`graph` / `materialize` / `ask` / `revision`）；画布编辑通过同一条保存路由持久化。
-- **图谱工具是内部件**：它们不会注册进全局工具注册表。画布提问走原生 dsh agent，工具通过 `installMindGraphTools` 只装进该临时 agent 的作用域上下文（见 `src/graph-ask.ts`），不会泄漏给其他会话的 agent，除非日后显式安装（`src/tools.ts` 里的 `installMindGraphTools` / `installMindGraphMaterialize`）。
+- 宿主把白板文档按会话存进 storage，画布工具在提问时读取它。
+- 加载、保存、物化、提问和版本读写都走宿主的 `/mindgraph/*` 路由。
+- 图谱工具是内部件，不会注册进全局工具注册表。画布提问跑在一个临时 DSH agent 上，工具通过 `installMindGraphTools` 只装进这个 agent 的作用域上下文（见 `src/graph-ask.ts`），其他对话 agent 看不到。
 
 ### 交互与快捷键
 
-画布围绕「**编辑节点、排布节点、平移视图**」三件事设计，修饰键负责把这三个动作拆开，避免互相干扰：
+画布上就三件事 —— **编辑卡片、排布卡片、平移视图**，修饰键负责让它们互不抢戏：
 
-- **双击节点文本** 进入编辑态（文本区替换为 textarea）；编辑态下：
-  - `Ctrl` / `Cmd` + `Enter` 提交并退出
-  - `Escape` 取消（不保存）
-  - 点编辑器外部自动提交；文字框高度受屏幕约束（`vh * 0.92`，随缩放等比换算），进入编辑时自动居中
-- **`Delete` / `Backspace`** 删除选中的节点及其连线（在输入框内不生效）
-- **`Ctrl` + 拖动** 纯拖动节点：屏蔽文本选区接管，划选文字不再误拖节点
-- **`Space` + 拖动** 纯平移画布：按住期间节点不可拖，滚动即平移
-- **`Alt` + 滚动** 临时滚动模式：滚轮平移画布（同时屏蔽系统菜单栏焦点）
-- **`Shift` + 滚动** 横滚：临时滚动模式下配合使用
-- **工具栏「缩放/滚动」按钮** 是滚动模式的常驻开关；修饰键只是按住期间的临时切换，不改变该开关
-- **工具栏「自动整理」按钮** 一键重排整个画布：对话主干（`mainline` 节点）按 `source.seq` 竖排成一条中轴，分支卡片按与主干的连接分列左右贴靠，无法到达主干的孤立节点收进右侧一列；同输入永远产生同布局（确定性），且作为一步撤销记录，`Ctrl+Z` 可还原整理前的排布
-- 以上修饰键在输入框 / textarea / contentEditable 内一律放行，不会抢走宿主快捷键
+- **双击卡片**进入编辑。`Ctrl` / `Cmd` + `Enter` 保存并退出，`Escape` 取消，点外面也会保存。编辑框高度受屏幕限制（`vh * 0.92`，随缩放换算），进入编辑时视图会居中过去。
+- **`Delete` / `Backspace`** 删掉选中的卡片和连线（输入框里不生效）。
+- **`Ctrl` + 拖动** 只移动卡片，不触发文字选择。
+- **`Space` + 拖动** 平移画布，按住期间卡片不可拖。
+- **`Alt` + 滚轮** 临时平移（顺手屏蔽系统菜单栏焦点）。
+- **`Shift` + 滚轮** 横向滚动，和临时滚动模式配合用。
+- 工具栏的 **缩放/滚动** 按钮是常驻开关；按住修饰键只是临时行为，不会改这个开关。
+- 工具栏的 **自动整理** 按钮一键重排：对话主干（`mainline` 卡片）按 `source.seq` 竖排成中轴，分支卡片按原来的左右贴靠各自锚点，孤立卡片收进右边一列。同样输入永远同样布局，而且算一步撤销（`Ctrl+Z` 能还原）。
+- 在输入框、textarea、contentEditable 里修饰键一律放行，宿主快捷键照常用。
 
 -----
 
@@ -83,35 +77,35 @@ dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 
 ### 文档模型
 
-图谱是一份可序列化的文档：`MindGraph { nodes, edges }`。每个 `MindNode` 携带 `type`（`text` | `ai-response`）、位置、`data.lines`（段落行），以及若干展示/内容标记（`readonly`、`mainline`、`source`、`question`、`flow`、`width`、`bgColor`、`fontSize`、`thinking`）。`question` 与 `flow` 描述一张对话卡：提问头，以及回答按顺序排列的文本/思考/工具段。文本段指向 `lines` 里的 1-based 行区间，因此段落句柄与行引用仍锚在原行；去掉二者就得到纯输出块。宿主在**按会话分区**的 storage KvUnit 中持有权威副本；浏览器一半通过 `/mindgraph/graph` 路由读写同一份文档，因此不同会话各有一张独立的画布，不再全局共享。
+白板是一份可序列化文档：`MindGraph { nodes, edges }`。每个 `MindNode` 有 `type`（`text` | `ai-response`）、位置、`data.lines`（段落行）以及展示/内容标记（`readonly`、`mainline`、`source`、`question`、`flow`、`width`、`bgColor`、`fontSize`、`thinking`）。`question` 和 `flow` 描述一张对话卡：提问头加上按顺序排列的文本/思考/工具段。文本段指向 `lines` 的 1 起算行区间，段落句柄和行引用因此还锚在原行；两个字段都去掉就剩纯输出块。宿主在按会话分区的 storage 里持有权威副本，浏览器通过 `/mindgraph/graph` 读写同一份文档，会话之间不共享。
 
 ### 宿主一半
 
-`src/index.ts` 是 node 端插件：它提供 `mindgraph` 服务（`graph()`、`save()`、`load()`、`reset()`、`node()`、`addNode()`、`updateNode()`、`removeNode()`、`addEdge()`、`describe()`、`search()`）与 `mindgraphVersions` 版本服务（见下），并挂载 `/mindgraph/*` 路由（`src/api.ts`）：图谱加载/保存为 JSON 往返、`/mindgraph/materialize` 增量物化会话主干、`/mindgraph/ask` 流式 SSE 提问、`/mindgraph/revision` 版本快照读写。四个图谱工具与 `put_node` 位于 `src/tools.ts`，故意不注册进全局工具注册表——画布提问循环直接执行它们（`runGraphTool`），其他 agent 看不到。
+`src/index.ts` 是 Node 端插件。它提供 `ctx.mindgraph`（`graph()`、`save()`、`load()`、`reset()`、`node()`、`addNode()`、`updateNode()`、`removeNode()`、`addEdge()`、`describe()`、`search()`）和 `ctx.mindgraphVersions`，并挂载 `/mindgraph/*` 路由（`src/api.ts`）：读写图谱、`/mindgraph/materialize` 物化对话主干、`/mindgraph/ask`（SSE）、`/mindgraph/revision` 读写版本。四个图谱工具加 `put_node` 在 `src/tools.ts`，故意不注册进全局注册表，画布提问循环用 `runGraphTool` 直接执行。
 
 ### 浏览器一半
 
-`src/client/index.ts` 是 `dsh.client` 浏览器插件。它注册一个 `conversation.view` 槽位条目（`id: 'mindgraph'`、`order: 20`），并挂载 `MindGraphRoot`——由头部、面板与文本节点组件组成。画布基于 ReactFlow；`graph-api.ts` 是宿主 `/mindgraph/*` 路由（图谱 fetch/save、SSE 提问、revision）的浏览器端客户端，因此 UI 编辑的是权威图谱，并通过这些路由流式发起 AI 提问。
+`src/client/index.ts` 是 `dsh.client` 入口。它注册一个 `conversation.view` 槽位（id 为 `mindgraph`），挂载 `MindGraphRoot`（头部、工具栏、面板、节点组件）。画布是 ReactFlow；`graph-api.ts` 调用宿主路由完成加载/保存、SSE 提问和版本读写。
 
 ### 会话主干（materialize + 合并）
 
-打开画布时，`conversation.ts` 把当前会话的**对话日志折叠成一条只读主干链**（`materializeConversation`）：**每个 agent turn（一次提问 + 回答它的所有 assistant step 消息）组成一个 `conv-{sessionId}-{seq}` 节点**，按上一张卡片的估算高度竖直排列，边 `conv-edge-*` 首尾相接；节点标记 `readonly: true`（只能克隆，不能原位编辑）、`mainline: true`（蓝色会话主色）。增量物化按 `seq` 幂等去重，重复访问只追加新的 turn。`groupIntoTurns` 把同一 session `turn` 的所有 step 消息折叠进这一张卡片——一个 turn 在画布上就是一次思考，思考、工具调用、过程叙述和最终回答不会拆成每步一张卡片。提问存入 `question`，回答的有序块存入 `flow`（思考/工具行与文本交替），没有 flow 的节点仍由 `buildThinkingTrace` 提供扁平的思考/工具时间线；画布把每一段连续的思考/工具行渲染成一个 step-process 组（单个 24px disclosure，内容区像对话记录一样限高、上下渐隐、可滚动），文本区间穿插在组之间。工具行带工具族标题（`读取`、`运行命令`、`搜索` 等）和最有信息量的参数摘要（文件路径、命令、查询），收起状态读起来与官方工具卡一致；展开后通过对话同一套 ui-primitives 材料呈现**完整工具结果**（文件类用 `ReadBlock`，命令类用 `TerminalBlock`）。思考行就是对话里的 think 块：同样的 24px disclosure、同样的紧凑 Markdown 正文（在标题下缩进），流式时预览会按段落推进。旧 assistant 节点被吸收，展示设置——宽度/颜色/字号/思考可见性——继承到合并卡。卡片的铅笔按钮和右键菜单读同一份按块类型的操作矩阵，所以两个入口的行完全一致。块分三类：**笔记块**可就地编辑（也可克隆）；**画布对话块**——带提问和过程行的画布回答——不能就地编辑，因为过程行按行号锚定、思考也不在文本框里，所以提供就地「转为笔记」以及克隆、「克隆为笔记」；**只读主干卡**由宿主持有，只能克隆（「克隆」「克隆为笔记」），所以“在主线上去掉思考”永远是克隆后再转。右键菜单在这份矩阵之外再加引用与剪贴板行。引用**最新一张回答卡整块**时，提问会变成官方会话的下一轮：composer 去掉 chip，把用户输入的问题交给宿主 composer 提交（对话 tab 能看到），画布在该轮结束后把它物化上来。带行范围、多个引用、引用用户卡或更早的块，都仍然走画布提问。
+打开画布时，`conversation.ts` 把会话日志折成只读链（`materializeConversation`）：每个 agent turn —— 一次提问加上回答它的所有 assistant step 消息 —— 变成一张 `conv-{sessionId}-{seq}` 卡片，按顺序竖排并用 `conv-edge-*` 连起来。卡片带 `readonly: true` 和 `mainline: true`，折叠按 `seq` 幂等，所以重开画布只追加新回合。`groupIntoTurns` 让一个回合的思考、工具调用、过程叙述和最终答案都留在同一张卡片里：`question` 存提问，`flow` 存有序块，没有 `flow` 的卡片仍由 `buildThinkingTrace` 提供扁平时间线。每一段连续的思考/工具行渲染成一个过程组（和对话一样的 24px 行、限高且上下渐隐的可滚动内容区）；工具行显示工具族标题（`读取`、`运行命令`、`搜索` 等）和最有用的参数，展开后用对话同一套 ui-primitives 渲染完整结果（文件用 `ReadBlock`，命令用 `TerminalBlock`）。思考行就是对话里的 think 块。克隆卡片会继承宽度、颜色、字号和思考可见性。卡片上的编辑按钮和右键菜单共用同一份按块类型的操作矩阵：笔记可就地编辑和克隆；画布对话卡可就地转笔记、克隆、克隆为笔记；宿主只读卡只能克隆（克隆、克隆为笔记）。右键菜单另外加引用和剪贴板行。引用最新一张 assistant 卡片整块时，提问会作为下一轮官方对话提交 —— 输入框去掉 chip，问题通过宿主 composer 发出（对话标签页能看到），画布在该回合结束后把它物化上来。带行区间、第二个引用、用户卡片或更早的块，仍然是画布提问。
 
 ### 节点版本（`src/versions.ts`）
 
-版本**惰性**记录：节点被引用或用户点「保存版本」时才写快照，编辑本身不产生版本。文档存于专属 KvUnit（`mindgraph_versions`，按会话分区），键 `sessionId:nodeId`，`revision` 单调递增。标签引用靠它解析（行号重定位），设置弹窗里的「保存版本」按钮手动存档。
+版本是惰性的：只有引用节点（标签里带着版本）或用户点「保存版本」时才写快照，单纯编辑不会涨版本号。版本存在按会话分区的 storage（`mindgraph_versions`），键是 `sessionId:nodeId`，`revision` 单调递增。引用标签靠这些快照做行号重定位。
 
 ### 提问（原生 dsh agent）
 
-`src/graph-ask.ts` 不再用手写 LLM 循环，而是**用 DSH 原生 agent**：`ctx.agents.create` 创建临时会话，在作用域上下文里安装四个只读图谱工具，`assistant-stream` 帧经异步通道转成 SSE，`whenIdle()` 后从会话快照读最终文本，finalize 进宿主预创建的 `ai-response` 节点。会话 id 通过闭包绑定（`installMindGraphTools(agentCtx, readOnly, sessionId)`），工具体不依赖插件 service 注入。
+`src/graph-ask.ts` 通过 `ctx.agents.create` 驱动原生 DSH agent：建一个临时会话，把四个只读图谱工具装进作用域上下文，把 `assistant-stream` 帧经异步通道转成 SSE，`whenIdle()` 后读最终文本，写进宿主预创建的 `ai-response` 卡片。会话 id 通过闭包绑定（`installMindGraphTools(agentCtx, readOnly, sessionId)`），工具体不需要插件服务注入。
 
 ### 自动整理
 
-工具栏「自动整理」（`src/client/layout.ts`，纯函数、确定性）把主干链排成竖直中轴（按 `source.seq`），分支节点按与主干连接的边分左右两侧贴靠（深度 capped），孤岛节点收进右侧单列；作为一步撤销（`Ctrl+Z` 还原），完成后 `fitView`。
+工具栏的 **自动整理** 按钮（`src/client/layout.ts`，纯函数且确定性）把主干按 `source.seq` 排成竖直中轴，分支卡片贴靠各自锚点的那一侧（深度有上限），孤立的卡片收进右侧一列。算一步撤销（`Ctrl+Z` 还原），完成后会 `fitView`。
 
 ### 语言环境
 
-所有产品文案都位于 `dsh-client-locale` 的 `mindgraph` 命名空间（`src/client/locale.ts` 中的 `zh`/`en` 字典）；组件通过绑定的 `t` 函数读取。
+所有产品文案都在 `dsh-client-locale` 的 `mindgraph` 命名空间里（`src/client/locale.ts` 的 `zh` / `en` 字典），组件通过绑定的 `t` 函数读取。
 
 </details>
 
@@ -120,11 +114,11 @@ dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 <a id="further-exploration"></a>
 ## 进一步探索
 
-- [dsh-tools](../../core/tools/README.zh.md) —— 四个图谱工具所用的工具注册表与 `defineTool` 契约。
-- [dsh-storage](../../storage/storage/README.zh.md) —— 图谱文档持久化所在的 KvUnit 后端。
-- [dsh-client-ui-conversation](../ui-conversation/README.zh.md) —— 拥有本包注册进 `conversation.view` 槽位的会话界面。
-- [架构说明](docs/ARCHITECTURE.md) —— 宿主/客户端拆分、Cordis 服务、路由与持久事件。
-- [开发与测试指南](docs/DEVELOPMENT.md) —— 构建、测试、打包与本地安装。
+- [dsh-tools](../../core/tools/README.zh.md) —— 图谱工具用到的工具注册表和 `defineTool` 契约。
+- [dsh-storage](../../storage/storage/README.zh.md) —— 白板文档持久化用的 storage 后端。
+- [dsh-client-ui-conversation](../ui-conversation/README.zh.md) —— 拥有 `conversation.view` 槽位的对话界面。
+- [架构说明](docs/ARCHITECTURE.md) —— 宿主/客户端拆分、服务、路由和保存的内容。
+- [开发指南](docs/DEVELOPMENT.md) —— 构建、测试、打包和安装。
 
 -----
 
@@ -135,7 +129,7 @@ dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 
 #### 模型看到什么
 
-模型在**画布提问**时看到四个图谱工具——`list_node_labels`、`node_info`、`read_line`、`search_keyword`。它们**没有**注册进全局工具注册表：画布提问走 `ctx.agents.create` 驱动的**原生 dsh agent**（`src/graph-ask.ts`），工具通过 `installMindGraphTools` 只装进这个临时 agent 的作用域上下文，`runGraphTool` 直接执行它们。`list_node_labels` 返回节点名册与连通性；`node_info` 返回单个节点的结构、标题与连接；`read_line` 读取行范围；`search_keyword` 按关键词或正则查找行。工具结果渲染为紧凑的单行 JSON，因此模型看到的是与用户相同的文档。模型回答里还可以用下面的标签语法引用画布节点（`<shortId>` 是节点 id 尾部段唯一前缀匹配；`@v<n>` 引用该节点当时的版本；`第<a-b>行` 定位行区间）。
+只有在画布提问时、通过那个临时 DSH agent 才能看到：`list_node_labels` 返回节点名册和连接关系，`node_info` 返回单个节点的结构、标题和边，`read_line` 读行区间，`search_keyword` 按关键词或正则找行。结果是紧凑的单行 JSON，模型看到的就是用户看到的文档。回答里可以用下面的标签语法引用节点（`<shortId>` 是节点 id 尾段的唯一前缀，`@v<n>` 锁定版本，`第<a-b>行` 指定行区间）。
 
 ##### 引用标签语法
 
@@ -145,23 +139,20 @@ dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 
 #### Token 影响
 
-每次调用的成本与返回摘录成正比：`list_node_labels` 返回名册，`node_info` 返回单个节点的结构，两个搜索工具只返回被请求或匹配的行。
+每次调用的成本跟你要的东西成正比：一份名册、一个节点，或者只返回被请求/匹配的行。
 
 #### KV Cache 影响
 
-只要工具 schema 及其顺序不变，前缀即保持稳定；图谱状态不折叠进提示词，因此画布编辑不会使缓存复用失效。
+只要工具 schema 和顺序不变，前缀就保持稳定；画布编辑不会进提示词。
 
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
 
-
-以下限制是当前包约束。
-
-- **主干链不可原位编辑** —— 只读的 `conv-*` 会话节点只能克隆（`克隆` 按钮 / 上下文菜单），不能在原链上直接改内容；这保证了会话日志是画布主干的唯一事实源，编辑请走克隆分支。
-- **版本是手动/引用触发的惰性快照** —— 编辑节点本身不会自动生成版本历史；要保住某个节点的可回溯状态，用它引用（生成标签）或点「保存版本」。
-- **图文档与版本单元按会话分区，但暂无工作区级隔离** —— 每个会话一张画布；跨工作区/项目的图不共享，但也没有工作区目录既定的分槽约定。
-- **自动整理只重排位置，不重排边** —— 主干保持竖直、分支分侧贴靠；用户自定义的布线（边缘路径）不在整理范围内，整理后边按新锚点重新渲染。
+- **主干卡片是只读的。** `conv-*` 卡片只能克隆（克隆按钮或右键菜单），不能原地编辑 —— 会话日志还是唯一事实源。
+- **版本是惰性的。** 编辑节点不会自动积累历史；引用它（会写带版本的标签）或点「保存版本」。
+- **每个会话一张画布。** 画布不跨会话共享，但目前还没有按工作区划分。
+- **自动整理只挪位置，不重排边。** 自定义连线不会保留，整理后按新锚点重新画。
 
 -----
 
@@ -171,13 +162,13 @@ dsh plugin --profile web add ./dsh-plugin-mindgraph-0.1.2-alpha.3.tgz
 <details>
 <summary>维护者工作上下文 —— 点击展开</summary>
 
-本包以拆分包形式构建：solution `tsconfig.json` 下的 `tsconfig.host.json`（node 端）与 `tsconfig.client.json`（浏览器端）。junction `packages/client/dsh-mindgraph` 解析到本目录；`tsdown.config.ts` 必须使用相对导入（绝不要用机器特定的绝对路径）。`npm pack` 会运行 `scripts/check-dist.mjs`（`prepack` 钩子），在 `lib/` 缺失或 `lib/client.js` 的包名不一致时报错。见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+本包按拆分包构建：solution `tsconfig.json` 下分 `tsconfig.host.json`（宿主）和 `tsconfig.client.json`（浏览器）。`packages/client/dsh-mindgraph` junction 指向本目录；`tsdown.config.ts` 保持相对导入（别写机器特定绝对路径）。`pnpm pack` 会触发 `prepack` 里的 `scripts/check-dist.mjs`，在 `lib/` 缺失或 `lib/client.js` 用了别的包名时报错。见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
 </details>
 
 -----
 
 <a id="license"></a>
-## 许可
+### 许可
 
 MIT —— 见 [LICENSE](LICENSE)。
