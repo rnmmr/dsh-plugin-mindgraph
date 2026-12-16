@@ -4,6 +4,17 @@
   "description": "MindGraph: knowledge-graph whiteboard with an AI loop, as a DSH community plugin",
   "author": "rnmmr",
   "license": "MIT",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis-plugin",
+    "mindgraph",
+    "whiteboard",
+    "canvas",
+    "knowledge-graph"
+  ],
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
